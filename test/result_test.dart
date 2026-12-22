@@ -467,29 +467,38 @@ void main() {
 
     test('ConsoleReporter prints each verdict', () async {
       final written = <String>[];
-      await PerfTester<int, int>.multi(
-        testName: 'printed',
-        testCases: [1],
-        implementations: [
-          PerfImpl('Fast', (n) => n),
-          PerfImpl('Slow', (n) async {
-            await Future<void>.delayed(const Duration(milliseconds: 2));
-            return n;
-          }),
-        ],
-      ).run(
-        warmupRuns: 0,
-        benchmarkRuns: 5,
-        reporter: ConsoleReporter(printLine: written.add),
-      );
+      final result =
+          await PerfTester<int, int>.multi(
+            testName: 'printed',
+            testCases: [1],
+            implementations: [
+              PerfImpl('Fast', (n) => n),
+              PerfImpl('Slow', (n) async {
+                await Future<void>.delayed(const Duration(milliseconds: 2));
+                return n;
+              }),
+            ],
+          ).run(
+            warmupRuns: 0,
+            benchmarkRuns: 5,
+            reporter: ConsoleReporter(printLine: written.add),
+          );
       final output = written.join('\n');
       expect(
         output,
         contains('Comparison (Mann-Whitney U, two-sided, α = 0.05):'),
       );
+      // The p-value is 0.008 with no tied samples. A coarse clock (Windows)
+      // can tie samples, and then the normal approximation gives 0.012.
+      final p = result.comparisons.single.pValue.toStringAsFixed(3);
       expect(
         output,
-        matches(RegExp(r'Slow vs Fast: [\d.]+x slower \(median\), p = 0\.008')),
+        matches(
+          RegExp(
+            r'Slow vs Fast: [\d.]+x slower \(median\), p = '
+            '${RegExp.escape(p)}\\n',
+          ),
+        ),
       );
       expect(output, contains('Passes per sample: Fast '));
 
